@@ -1,0 +1,18 @@
+{
+	"node": "n8n-nodes-nolvi.nolviTrigger",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Sales", "Finance & Accounting"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://github.com/Nolvihq/n8n-nodes-nolvi#credentials"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://github.com/Nolvihq/n8n-nodes-nolvi#readme"
+			}
+		]
+	}
+}
