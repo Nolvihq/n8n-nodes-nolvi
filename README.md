@@ -14,8 +14,8 @@ Both nodes use the public REST API of your own Nolvi instance (`/api/v1`).
 ## Requirements
 
 - A Nolvi instance that includes the `/api/v1` integration API: contact and invoice reads, deal updates,
-  time entries and webhook subscription by API key. These routes were added after Nolvi 1.4.0, so you need
-  a release newer than 1.4.0 or a build from `main`.
+  time entries and webhook subscription by API key. These routes were added in Nolvi 1.5.0, so you need
+  Nolvi 1.5.0 or later.
 - A self-hosted n8n. Community nodes that n8n has not verified can only be installed on a self-hosted instance.
 
 ## Installation
