@@ -106,7 +106,9 @@ How it works:
 3. The workflow receives the fields of the event plus an `event` field with the event name.
 
 Nolvi only delivers to an HTTPS address that resolves to a public IP. If n8n runs on a private network or
-without HTTPS, the operator of Nolvi has to set `WEBHOOK_ALLOW_PRIVATE_TARGETS=true`. Creating a webhook
+without HTTPS, the operator of Nolvi has to set `WEBHOOK_ALLOW_PRIVATE_TARGETS=true`. Even then, Nolvi refuses
+a webhook URL whose host has no domain part, such as `http://n8n:5678/...` inside a Docker network: set the
+`WEBHOOK_URL` of n8n to a name with a dot (a network alias like `n8n.internal` works). Creating a webhook
 endpoint needs a key created by an owner or a member (not a viewer) and is limited to 20 requests per
 minute.
 
@@ -115,6 +117,12 @@ minute.
 **Nolvi Trigger** (`Deal Created`) > **Nolvi** (Deal > Get with `{{ $json.dealId }}`, which returns the
 `contactId`) > **Nolvi** (Contact > Get) > a chat or mail node. The trigger output holds `dealId`, `orgId`,
 `title`, `status`, `createdAt` and `event`.
+
+## Tested with
+
+Nolvi 1.5.0 (release images) and n8n 3.5.6, end to end: subscription on activation, a real `deal.created`
+delivery, refusal of a missing or forged signature (401), Contact > Get Many with Return All, and removal of
+the endpoint on deactivation.
 
 ## Development
 
