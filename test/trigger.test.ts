@@ -1,11 +1,18 @@
 import { createHmac } from 'node:crypto';
-import type { IHookFunctions, IWebhookFunctions } from 'n8n-workflow';
+import { NodeApiError, type IHookFunctions, type IWebhookFunctions } from 'n8n-workflow';
 import { describe, expect, it, vi } from 'vitest';
 import { NolviTrigger } from '../nodes/NolviTrigger/NolviTrigger.node';
 
 const SECRET = 'a'.repeat(64);
 const WEBHOOK_URL = 'https://n8n.example.com/webhook/abc/webhook';
 const trigger = new NolviTrigger();
+
+/** The error n8n throws for a failed API call, with the HTTP status of the answer. */
+const apiError = (status: number) =>
+	new NodeApiError(
+		{ id: '1', name: 'Nolvi Trigger', type: 'n8n-nodes-nolvi.nolviTrigger', typeVersion: 1, position: [0, 0], parameters: {} },
+		{ response: { status, statusText: 'error', data: {} }, message: `status ${status}` },
+	);
 
 interface Store {
 	webhookId?: string;
@@ -77,7 +84,7 @@ describe('webhook lifecycle', () => {
 		const { context, store } = hookContext({
 			store: { webhookId: 'wh-1', secret: SECRET },
 			request: () => {
-				throw Object.assign(new Error('Not Found'), { httpCode: '404' });
+				throw apiError(404);
 			},
 		});
 		await expect(methods.delete.call(context)).resolves.toBe(true);
@@ -88,7 +95,7 @@ describe('webhook lifecycle', () => {
 		const { context, store } = hookContext({
 			store: { webhookId: 'wh-1', secret: SECRET },
 			request: () => {
-				throw Object.assign(new Error('Too Many Requests'), { httpCode: '429' });
+				throw apiError(429);
 			},
 		});
 		await expect(methods.delete.call(context)).resolves.toBe(false);
@@ -116,6 +123,37 @@ describe('webhook lifecycle', () => {
 		});
 		await expect(methods.checkExists.call(context)).resolves.toBe(false);
 		expect(store).toEqual({});
+	});
+
+	it('recreates an endpoint whose secret was lost, and removes the old one', async () => {
+		const { context, store, httpRequestWithAuthentication } = hookContext({
+			store: { webhookId: 'wh-1' },
+			request: (method) =>
+				method === 'GET' ? [{ id: 'wh-1', url: WEBHOOK_URL, events: [], active: true }] : { success: true },
+		});
+		await expect(methods.checkExists.call(context)).resolves.toBe(false);
+		expect(httpRequestWithAuthentication).toHaveBeenCalledWith(
+			'nolviApi',
+			expect.objectContaining({ method: 'DELETE', url: 'https://nolvi.example.com/api/v1/webhooks/wh-1' }),
+		);
+		expect(store).toEqual({});
+	});
+
+	it('does not trust a malformed answer of the API', async () => {
+		const { context } = hookContext({
+			store: { webhookId: 'wh-1', secret: SECRET },
+			request: () => ({ unexpected: true }),
+		});
+		await expect(methods.checkExists.call(context)).resolves.toBe(false);
+	});
+
+	it('refuses an endpoint id that could change the path of a later call', async () => {
+		const { context, store, httpRequestWithAuthentication } = hookContext({
+			request: (method) => (method === 'POST' ? { id: '..', secret: SECRET } : {}),
+		});
+		await expect(methods.create.call(context)).resolves.toBe(false);
+		expect(store).toEqual({});
+		expect(httpRequestWithAuthentication).toHaveBeenCalledTimes(1);
 	});
 
 	it('does not look for an endpoint it never created', async () => {

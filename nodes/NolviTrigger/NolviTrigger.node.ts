@@ -26,6 +26,9 @@ interface NolviWebhookEndpoint {
 	active: boolean;
 }
 
+/** Ids come from the API: refuse anything that could change the path of the DELETE call. */
+const ENDPOINT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
 function headerValue(value: string | string[] | undefined): string | undefined {
 	return typeof value === 'string' ? value : undefined;
 }
@@ -48,6 +51,16 @@ async function nolviRequest(
 		...(body ? { body } : {}),
 	};
 	return await context.helpers.httpRequestWithAuthentication.call(context, CREDENTIAL, options);
+}
+
+/** Removes the endpoint in Nolvi, ignoring the outcome: used to clean up an endpoint we cannot use. */
+async function deleteRemoteQuietly(context: HookContext, id: string): Promise<void> {
+	if (!ENDPOINT_ID_PATTERN.test(id)) return;
+	try {
+		await nolviRequest(context, 'DELETE', `/webhooks/${id}`);
+	} catch {
+		// Nothing to do: the endpoint may already be gone, and the caller recreates its own.
+	}
 }
 
 export class NolviTrigger implements INodeType {
@@ -118,16 +131,19 @@ export class NolviTrigger implements INodeType {
 				const stored = this.getWorkflowStaticData('node') as StoredEndpoint;
 				if (!stored.webhookId) return false;
 
-				const endpoints = (await nolviRequest(this, 'GET', '/webhooks')) as NolviWebhookEndpoint[];
+				const answer = await nolviRequest(this, 'GET', '/webhooks');
+				const endpoints = Array.isArray(answer) ? (answer as NolviWebhookEndpoint[]) : [];
 				const webhookUrl = this.getNodeWebhookUrl('default');
 				const found = endpoints.some(
 					(endpoint) => endpoint.id === stored.webhookId && endpoint.url === webhookUrl,
 				);
-				if (!found) {
-					delete stored.webhookId;
-					delete stored.secret;
-				}
-				return found;
+				// Without its secret, an endpoint is useless: every delivery would be refused.
+				if (found && stored.secret) return true;
+
+				if (found) await deleteRemoteQuietly(this, stored.webhookId);
+				delete stored.webhookId;
+				delete stored.secret;
+				return false;
 			},
 
 			async create(this: IHookFunctions): Promise<boolean> {
@@ -136,7 +152,10 @@ export class NolviTrigger implements INodeType {
 					url: this.getNodeWebhookUrl('default'),
 					events: this.getNodeParameter('events') as string[],
 				})) as { id?: string; secret?: string };
-				if (!created.id || !created.secret) return false;
+				if (!created.id || !created.secret || !ENDPOINT_ID_PATTERN.test(created.id)) {
+					if (created.id) await deleteRemoteQuietly(this, created.id);
+					return false;
+				}
 
 				// The secret is shown once, by this answer only.
 				stored.webhookId = created.id;

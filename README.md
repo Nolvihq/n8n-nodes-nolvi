@@ -76,6 +76,11 @@ Nolvi limits each key to 100 requests per minute and per route (set by the opera
 A very large **Return All** can reach it. Turn on **Retry On Fail** in the node settings so n8n tries
 again after a 429 answer.
 
+### Example workflow
+
+Log time from a form: **Form Trigger** (project ID, date, minutes, note) > **Nolvi** (Time Entry > Create,
+with the four fields mapped). The entry lands in Nolvi as a draft, ready for approval.
+
 ## Nolvi Trigger node
 
 Pick one or more events:
@@ -104,6 +109,12 @@ Nolvi only delivers to an HTTPS address that resolves to a public IP. If n8n run
 without HTTPS, the operator of Nolvi has to set `WEBHOOK_ALLOW_PRIVATE_TARGETS=true`. Creating a webhook
 endpoint needs a key created by an owner or a member (not a viewer) and is limited to 20 requests per
 minute.
+
+### Example workflow
+
+**Nolvi Trigger** (`Deal Created`) > **Nolvi** (Deal > Get with `{{ $json.dealId }}`, which returns the
+`contactId`) > **Nolvi** (Contact > Get) > a chat or mail node. The trigger output holds `dealId`, `orgId`,
+`title`, `status`, `createdAt` and `event`.
 
 ## Development
 
