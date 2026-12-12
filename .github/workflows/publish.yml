@@ -94,6 +94,8 @@ jobs:
         #   .npmrc here before publishing.
         run: |
           [ -n "$NPM_TOKEN" ] && npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
+          # Fails early, with the account name, if npm refuses the token.
+          if [ -n "$NPM_TOKEN" ]; then npm whoami; fi
           npm run release
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
